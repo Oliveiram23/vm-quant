@@ -1,0 +1,16 @@
+.git
+__pycache__
+*.pyc
+.pytest_cache
+.coverage
+htmlcov
+.venv
+.venv/
+env/
+env
+*.log
+.DS_Store
+.vscode
+.idea
+*.md
+!README.md

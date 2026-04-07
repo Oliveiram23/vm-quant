@@ -1,0 +1,131 @@
+version: '3.8'
+
+services:
+  # Backend API FastAPI
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: vm-quant-api
+    command: uvicorn src.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://quant:quantpass@db:5432/vmquant
+      - REDIS_URL=redis://redis:6379/0
+      - ENVIRONMENT=development
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - vm-quant-network
+    restart: unless-stopped
+
+  # Dashboard Streamlit
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.streamlit
+    container_name: vm-quant-dashboard
+    command: streamlit run dashboard/app.py --server.port 8501 --server.address 0.0.0.0
+    volumes:
+      - ./dashboard:/app/dashboard
+    ports:
+      - "8501:8501"
+    environment:
+      - API_URL=http://api:8000
+      - DATABASE_URL=postgresql://quant:quantpass@db:5432/vmquant
+    env_file:
+      - .env
+    depends_on:
+      - api
+    networks:
+      - vm-quant-network
+    restart: unless-stopped
+
+  # Worker Celery (coleta de dados)
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: vm-quant-worker
+    command: celery -A src.core.celery_app worker --loglevel=info --concurrency=4
+    volumes:
+      - .:/app
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://quant:quantpass@db:5432/vmquant
+      - REDIS_URL=redis://redis:6379/0
+    env_file:
+      - .env
+    depends_on:
+      - db
+      - redis
+    networks:
+      - vm-quant-network
+    restart: unless-stopped
+
+  # Banco PostgreSQL
+  db:
+    image: postgres:15-alpine
+    container_name: vm-quant-db
+    environment:
+      POSTGRES_DB: vmquant
+      POSTGRES_USER: quant
+      POSTGRES_PASSWORD: quantpass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quant -d vmquant"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vm-quant-network
+    restart: unless-stopped
+
+  # Redis (cache e fila)
+  redis:
+    image: redis:7-alpine
+    container_name: vm-quant-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    networks:
+      - vm-quant-network
+    restart: unless-stopped
+
+  # Flower (monitoramento Celery)
+  flower:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: vm-quant-flower
+    command: celery -A src.core.celery_app flower --port=5555
+    ports:
+      - "5555:5555"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - redis
+    networks:
+      - vm-quant-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  vm-quant-network:
+    driver: bridge

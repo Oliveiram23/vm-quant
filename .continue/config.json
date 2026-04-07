@@ -1,0 +1,34 @@
+{
+  "models": [
+    {
+      "title": "Qwen3.6 Plus (free)",
+      "provider": "openrouter",
+      "model": "qwen/qwen3.6-plus:free",
+      "apiKey": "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",
+      "contextLength": 131072
+    }
+  ],
+  "customCommands": [
+    {
+      "name": "Revisar Módulo GEX",
+      "prompt": "Analise este módulo de Gamma Exposure. Verifique: 1) Cálculo correto de Greeks (Black-Scholes) 2) Sinal (+/-) por tipo 3) Agregação por strike 4) Tratamento de 0DTE e OI mínimo 5) Performance async."
+    },
+    {
+      "name": "Gerar Testes Assíncronos",
+      "prompt": "Crie testes pytest para esta função. Cubra: casos normais, bordas (OI=0, DTE=0, IV>3), mocks da tastytrade API, validação Pydantic, e execução assíncrona."
+    }
+  ],
+  "contextProviders": [
+    "codebase",
+    "files",
+    "docs",
+    "diff",
+    "terminal"
+  ],
+  "rules": [
+    "Use Decimal para preços/strikes, float apenas para Greeks/IV",
+    "Sempre validar ordens com dry_run=True antes de execução real",
+    "Isole cálculos financeiros em funções puras (sem side effects)",
+    "Use pydantic-settings para configuração e validação"
+  ]
+}
